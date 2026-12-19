@@ -1,0 +1,89 @@
+const tables=['新入生','イベント','参加記録','カスタム項目定義','許可リスト','ステータス','操作履歴'];
+const columns=['ID,名前,学部,LINE名,状態ID','ID,イベント名,日付','新入生ID,イベントID','ID,項目名,種類,選択肢,表示','メール','ID,名称','操作,対象ID,関連ID'];
+const audit=['更新者','更新日時'];
+function db_(){return SpreadsheetApp.openById(PropertiesService.getScriptProperties().getProperty('SHEET_ID'))}
+function sheet_(i){return db_().getSheetByName(tables[i])}
+function setup_(){
+ const db=db_(),me=Session.getActiveUser().getEmail();
+ if(!me||tables.some(t=>db.getSheetByName(t)))throw Error('専用の空シートで初回のみ実行');
+ tables.forEach((t,i)=>{
+  const s=db.insertSheet(t);s.appendRow(columns[i].split(',').concat(audit));s.setFrozenRows(1);
+  if(i===4){s.appendRow([me]);const p=s.protect();p.addEditor(me);p.removeEditors(p.getEditors());if(p.canDomainEdit())p.setDomainEdit(false)}
+  if(i===5)'未連絡 連絡済み 体験参加予定 体験参加済み 入会検討中 入会済み 見送り'.split(' ').forEach((v,k)=>s.appendRow(['s'+k,v]))
+ });
+ ScriptApp.newTrigger('direct_').forSpreadsheet(db).onEdit().create()
+}
+function direct_(e){
+ const r=e.range,s=r.getSheet(),i=tables.indexOf(s.getName());
+ if(i<0||r.getRow()<2)return;
+ const actor=e.user&&e.user.getEmail()||'直接編集・変更履歴参照';
+ s.getRange(r.getRow(),columns[i].split(',').length+1,r.getNumRows(),2).setValues(Array.from({length:r.getNumRows()},()=>[actor,new Date().toISOString()]))
+}
+function rows_(i){return sheet_(i).getDataRange().getDisplayValues().slice(1)}
+function auth_(){
+ const u=Session.getActiveUser().getEmail().toLowerCase();
+ if(!u||u!==Session.getEffectiveUser().getEmail().toLowerCase()||!rows_(4).some(r=>r[0].trim().toLowerCase()===u))throw Error('アクセス不可');
+ return u
+}
+function doGet(){auth_();return HtmlService.createHtmlOutputFromFile('Index').addMetaTag('viewport','width=device-width, initial-scale=1').setTitle('新歓名簿')}
+function clean_(v){
+ const x=String(v??'').trim();
+ if(x.length>1000||/^[=+@\-]/.test(x))throw Error('先頭記号または文字数を確認してください');
+ return x
+}
+function check_(ok){if(!ok)throw Error('入力または更新競合を確認し、再読込してください')}
+function valid_(v,t,o){
+ if(!v)return;
+ if(t==='数字')check_(Number.isFinite(Number(v)));
+ if(t==='日付')check_(/^\d{4}-\d\d-\d\d$/.test(v)&&new Date(v).toISOString().slice(0,10)===v);
+ if(t==='選択肢')check_(o.split(',').includes(v));
+ if(t==='チェック')check_(['1','0'].includes(v))
+}
+function api(a){
+ const user=auth_(),lock=LockService.getScriptLock();lock.waitLock(15000);
+ try{
+ const [people,events,att,fields,status]=[0,1,2,3,5].map(rows_);
+ const snapshot={people,events,att,fields,status};
+ if(!a)return snapshot;
+ const stamp=[user,new Date().toISOString()],id=Utilities.getUuid();
+ const find=(list,k)=>list.findIndex(r=>r[0]===k);
+ function put(i,k,values){
+ const s=sheet_(i),v=values.concat(stamp);
+ s.getRange(k<0?s.getLastRow()+1:k+2,1,1,v.length).setNumberFormat('@').setValues([v])
+ }
+ const label=clean_(a.name);
+ switch(a.op){
+ case 'person':{
+ const k=find(people,a.id),r=people[k];
+ check_(label&&find(status,a.status)>=0&&(!a.id||(r&&JSON.stringify(r)===JSON.stringify(a.original))));
+ const vals=fields.map((f,j)=>{
+ const v=clean_(f[4]==='非表示'?r?.[7+j]:a.extra[f[0]]);
+ valid_(v,f[2],f[3]);return v
+ });
+ const data=[a.id||id,label,clean_(a.fac),clean_(a.line),a.status,...stamp,...vals];
+ const s=sheet_(0);s.getRange(k<0?s.getLastRow()+1:k+2,1,1,data.length).setNumberFormat('@').setValues([data]);break}
+ case 'attendance':{
+ check_(find(people,a.id)>=0&&find(events,a.event)>=0);
+ const k=att.findIndex(r=>r[0]===a.id&&r[1]===a.event);
+ if(a.on&&k<0)put(2,-1,[a.id,a.event]);
+ if(!a.on&&k>=0)sheet_(2).deleteRow(k+2);break}
+ case 'event':check_(label&&a.date);valid_(a.date,'日付');put(1,-1,[id,label,a.date]);break;
+ case 'status':{
+ const k=find(status,a.id);check_(label&&(!a.id||k>=0)&&!status.some((r,j)=>j!==k&&r[1]===label));put(5,k,[a.id||id,label]);break}
+ case 'field':case 'delete':case 'up':{
+ const k=find(fields,a.id),s=sheet_(0),d=sheet_(3);
+ check_(!a.id||k>=0);
+ if(a.op==='delete'){check_(k>=0&&a.confirm===a.id);s.deleteColumn(8+k);d.deleteRow(k+2);break}
+ if(a.op==='up'){check_(k>0);s.moveColumns(s.getRange(1,8+k),7+k);d.moveRows(d.getRange(k+2,1),k+1);break}
+ const opts=clean_(a.options),t=a.kind;
+ check_(label&&['自由記述','選択肢','チェック','日付','数字'].includes(t)&&!fields.some((r,j)=>j!==k&&r[1]===label));
+ if(t==='選択肢')check_(opts&&opts.split(',').every(x=>clean_(x)===x&&x));
+ if(k>=0)people.forEach(r=>valid_(r[7+k],t,opts));
+ const c=8+(k<0?fields.length:k);
+ if(c>s.getMaxColumns())s.insertColumnAfter(s.getMaxColumns());
+ s.getRange(1,c).setValue(label);put(3,k,[a.id||id,label,t,opts,a.hidden?'非表示':'表示']);break}
+ default:throw Error('操作不可')
+ }
+ put(6,-1,[a.op,clean_(a.id||id),clean_(a.event)]);SpreadsheetApp.flush();return true
+ }finally{lock.releaseLock()}
+}
