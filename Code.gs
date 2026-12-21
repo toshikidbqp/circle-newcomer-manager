@@ -1,5 +1,5 @@
-const tables=['新入生','イベント','参加記録','カスタム項目定義','許可リスト','ステータス','操作履歴'];
-const columns=['ID,名前,学部,LINE名,状態ID','ID,イベント名,日付','新入生ID,イベントID','ID,項目名,種類,選択肢,表示','メール','ID,名称','操作,対象ID,関連ID'];
+const tables=['新入生','イベント','参加記録','カスタム項目定義','許可リスト','ステータス','操作履歴','目標','問い合わせ','掲示板','活動種別'];
+const columns=['ID,名前,学部,LINE名,状態ID','ID,イベント名,日付','新入生ID,イベントID','ID,項目名,種類,選択肢,表示','メール','ID,名称','操作,対象ID,関連ID','ID,入会,イベント,練習','ID,名前,内容,状態,受付日','ID,本文','イベントID,種別'];
 const audit=['更新者','更新日時'];
 function db_(){return SpreadsheetApp.openById(PropertiesService.getScriptProperties().getProperty('SHEET_ID'))}
 function sheet_(i){return db_().getSheetByName(tables[i])}
@@ -12,6 +12,21 @@ function setup_(){
   if(i===5)'未連絡 連絡済み 体験参加予定 体験参加済み 入会検討中 入会済み 見送り'.split(' ').forEach((v,k)=>s.appendRow(['s'+k,v]))
  });
  ScriptApp.newTrigger('direct_').forSpreadsheet(db).onEdit().create()
+}
+// 管理者が既存のブックで一度実行。既存行を上書きしない。
+function migrate_(){
+ const db=db_(),lock=LockService.getScriptLock();lock.waitLock(15000);
+ try{
+  for(let i=7;i<tables.length;i++){
+   const sh=db.getSheetByName(tables[i]),header=columns[i].split(',').concat(audit);
+   if(sh)check_(JSON.stringify(sh.getRange(1,1,1,header.length).getDisplayValues()[0])===JSON.stringify(header))
+  }
+  for(let i=7;i<tables.length;i++){
+   if(db.getSheetByName(tables[i]))continue;
+   const sh=db.insertSheet(tables[i]);sh.appendRow(columns[i].split(',').concat(audit));sh.setFrozenRows(1)
+  }
+  SpreadsheetApp.flush()
+ }finally{lock.releaseLock()}
 }
 function direct_(e){
  const r=e.range,s=r.getSheet(),i=tables.indexOf(s.getName());
@@ -43,7 +58,8 @@ function api(a){
  const user=auth_(),lock=LockService.getScriptLock();lock.waitLock(15000);
  try{
  const [people,events,att,fields,status]=[0,1,2,3,5].map(rows_);
- const snapshot={people,events,att,fields,status};
+ const [goals,issues,posts,kinds]=[7,8,9,10].map(rows_);
+ const snapshot={people,events,att,fields,status,goals,issues,posts,kinds,today:Utilities.formatDate(new Date(),'Asia/Tokyo','yyyy-MM-dd')};
  if(!a)return snapshot;
  const stamp=[user,new Date().toISOString()],id=Utilities.getUuid();
  const find=(list,k)=>list.findIndex(r=>r[0]===k);
@@ -67,7 +83,19 @@ function api(a){
  const k=att.findIndex(r=>r[0]===a.id&&r[1]===a.event);
  if(a.on&&k<0)put(2,-1,[a.id,a.event]);
  if(!a.on&&k>=0)sheet_(2).deleteRow(k+2);break}
- case 'event':check_(label&&a.date);valid_(a.date,'日付');put(1,-1,[id,label,a.date]);break;
+ case 'goals':{
+ const v=a.values;check_(Array.isArray(v)&&v.length===3&&v.every(x=>typeof x==='string'&&/^(0|[1-9]\d{0,6})$/.test(x)));
+ put(7,find(goals,'target'),['target',...v]);break}
+ case 'issue':{
+ const body=clean_(a.body);check_(label&&body);put(8,-1,[id,label,body,'未対応',snapshot.today]);break}
+ case 'resolve':{
+ const k=find(issues,a.id);check_(k>=0&&['未対応','対応中','完了'].includes(a.state));
+ const r=issues[k];put(8,k,[r[0],clean_(r[1]),clean_(r[2]),a.state,r[4]]);break}
+ case 'post':{
+ const body=clean_(a.body);check_(body);put(9,-1,[id,body]);break}
+ case 'kind':{
+ check_(find(events,a.id)>=0&&['イベント','練習'].includes(a.kind));put(10,find(kinds,a.id),[a.id,a.kind]);break}
+ case 'event':check_(['イベント','練習'].includes(a.kind||'イベント'));check_(label&&a.date);valid_(a.date,'日付');put(1,-1,[id,label,a.date]);if(a.kind==='練習')put(10,-1,[id,a.kind]);break;
  case 'status':{
  const k=find(status,a.id);check_(label&&(!a.id||k>=0)&&!status.some((r,j)=>j!==k&&r[1]===label));put(5,k,[a.id||id,label]);break}
  case 'field':case 'delete':case 'up':{
@@ -87,3 +115,4 @@ function api(a){
  put(6,-1,[a.op,clean_(a.id||id),clean_(a.event)]);SpreadsheetApp.flush();return true
  }finally{lock.releaseLock()}
 }
+
