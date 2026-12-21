@@ -2,8 +2,9 @@
 <style>
 *{box-sizing:border-box}body{margin:auto;max-width:660px;background:#eef4fb;color:#122b51;font:16px system-ui}header{background:#102b55;color:white;padding:22px;border-bottom:4px solid #ff912e}main{padding:14px}h2{margin:4px 0 12px}button,input,select{font:inherit;padding:10px;border:1px solid #ccdaeb;border-radius:12px;background:white;color:inherit;min-height:44px;margin:3px 0;max-width:100%}input:not([type=checkbox]),select{width:100%}button{cursor:pointer;font-weight:bold}button:first-child,.active{background:#1457ad;color:white}.new{background:#ff982e;color:#102b55}nav{display:flex;gap:5px;flex-wrap:wrap}article{padding:16px;background:white;border-radius:17px;margin:12px 0;box-shadow:0 4px 16px #102b550b;overflow-wrap:anywhere}small,label{display:block;color:#416186;margin:7px 0}input[type=checkbox]{vertical-align:middle;width:21px;margin-right:9px}strong{font-size:20px}#busy{position:fixed;inset:0;background:#ffffffce;text-align:center;padding-top:32vh;z-index:4}summary{padding:12px 0;font-weight:bold}
 .actions{display:grid;grid-template-columns:1fr 1fr;margin-top:12px}.actions button{padding:12px 3px;font-size:clamp(13px,4vw,16px)}.actions button.new{background:#ff982e;color:#102b55}
+header{padding:16px}header button{color:#143966}nav{display:grid;grid-template-columns:0.8fr 1fr 1.2fr}nav button,nav button:first-child{font-size:clamp(12px,3.45vw,16px);background:#25466e;color:white;border:0;padding:6px 1px}nav button.active{background:white;color:#132f58}h2{font-size:21px}header h2{margin-top:8px}textarea{font:inherit;width:100%;min-height:85px;border-radius:10px;padding:10px;border:1px solid #ccdaeb}progress{width:100%;accent-color:#ef790d;height:12px}.metric,.row{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:12px;font-size:14px}.row{width:100%;background:#f1f6fd;text-align:left;overflow-wrap:anywhere}.row b,em{color:#1255a4;white-space:nowrap;font-style:normal}section{border-top:1px solid #dfebfa;padding-top:12px;margin-top:12px}p{white-space:pre-wrap}summary{cursor:pointer}button{touch-action:manipulation}
 </style>
-<header>CLUB / MEMBERS<h2>新歓名簿</h2><nav><button onclick="list()">名簿</button><button onclick="settings()">項目・イベント</button><button onclick="load()">再読込</button></nav><nav class="actions"><button class="new" onclick="edit()">新入生を追加</button><button onclick="eventForm()">イベントを追加</button></nav></header>
+<header>CLUB / MEMBERS<button style="float:right" onclick="load(view)">再読込</button><h2 id="title">ホーム</h2><nav><button onclick="home()">ホーム</button><button onclick="list()">新入生管理</button><button onclick="eventsPage()">イベント管理</button></nav></header>
 <main id="app"></main><div id="busy">読み込み中…</div>
 <script>
 const $=id=>document.getElementById(id),app=$('app'),busy=$('busy');
@@ -16,7 +17,8 @@ function options(rows,v){return rows.map(([id,n])=>'<option value="'+h(id)+'" '+
 function count(id){return D.att.filter(r=>r[0]===id).length}
 function joined(id,e){return D.att.some(r=>r[0]===id&&r[1]===e)}
 function list(){
- app.innerHTML='<input placeholder="名前・LINE名で検索" value="'+h(q)+'" oninput="q=this.value;cards()"><select onchange="ev=this.value;cards()"><option value="">すべてのイベント</option>'+options(D.events.map(([id,n,d])=>[id,d+' '+n+'（'+D.att.filter(r=>r[1]===id).length+'人）']),ev)+'</select><nav>'+[['','全員'],...D.status].map(([id,n],i)=>'<button class="'+(id===st?'active':'')+'" onclick="st='+(i?'D.status['+(i-1)+'][0]':"''")+';list()">'+h(n)+' '+D.people.filter(p=>!id||p[4]===id).length+'</button>').join('')+'</nav><div id="cards"></div>';cards()}
+ page('新入生管理',list)
+ app.innerHTML='<input placeholder="名前・LINE名で検索" value="'+h(q)+'" oninput="q=this.value;cards()"><select onchange="ev=this.value;cards()"><option value="">すべてのイベント</option>'+options(D.events.map(([id,n,d])=>[id,d+' '+n+'（'+D.att.filter(r=>r[1]===id).length+'人）']),ev)+'</select><div class="chips">'+[['','全員'],...D.status].map(([id,n],i)=>'<button class="'+(id===st?'active':'')+'" onclick="st='+(i?'D.status['+(i-1)+'][0]':"''")+';list()">'+h(n)+' '+D.people.filter(p=>!id||p[4]===id).length+'</button>').join('')+'</div><div class="actions"><button class="new" onclick="edit()">新入生を追加</button><button onclick="settings()">項目設定</button></div><div id="cards"></div>';cards()}
 function cards(){
  $('cards').innerHTML=D.people.map((p,i)=>{
  if(st&&p[4]!==st||ev&&!joined(p[0],ev)||![p[1],p[3]].some(x=>x.toLowerCase().includes(q.trim().toLowerCase())))return '';
@@ -42,18 +44,78 @@ function person(i,status){
  save({op:'person',id:p[0]||'',original:p,name,line,fac:status?p[2]:$('fac').value,status:status||$('status').value,extra})
 }
 function settings(){
- app.innerHTML='<article><h2>イベント一覧</h2><button onclick="eventForm()">イベントを追加</button>'+D.events.map(([id,n,d],j)=>'<p><button onclick="ev=D.events['+j+'][0];st=q=\'\';list()">'+h(d+' '+n)+' ／ '+D.att.filter(r=>r[1]===id).length+'人</button></p>').join('')+'</article><article><h2>入会ステータス</h2>'+[...D.status,[]].map((r,i)=>input('s'+i,'名称',r[1])+'<button onclick="stage('+i+')">'+(r.length?'変更':'追加')+'</button>').join('')+'</article><h2>カスタム項目</h2>'+[...D.fields,[]].map(([id,n,t,o,v],i)=>'<article>'+input('n'+i,'項目名',n)+'<select id="t'+i+'">'+options(['自由記述','選択肢','チェック','日付','数字'].map(x=>[x,x]),t)+'</select>'+input('o'+i,'選択肢（半角カンマ区切り）',o)+'<label><input type="checkbox" id="h'+i+'" '+(v==='非表示'?'checked':'')+'>非表示</label><button onclick="field('+i+')">'+(id?'保存':'追加')+'</button>'+(id?'<button onclick="removeField('+i+')">削除</button>'+(i?'<button onclick="up('+i+')">↑ 上へ</button>':''):'')+'</article>').join('')}
+ app.innerHTML='<article><h2>入会ステータス</h2>'+[...D.status,[]].map((r,i)=>input('s'+i,'名称',r[1])+'<button onclick="stage('+i+')">'+(r.length?'変更':'追加')+'</button>').join('')+'</article><h2>カスタム項目</h2>'+[...D.fields,[]].map(([id,n,t,o,v],i)=>'<article>'+input('n'+i,'項目名',n)+'<select id="t'+i+'">'+options(['自由記述','選択肢','チェック','日付','数字'].map(x=>[x,x]),t)+'</select>'+input('o'+i,'選択肢（半角カンマ区切り）',o)+'<label><input type="checkbox" id="h'+i+'" '+(v==='非表示'?'checked':'')+'>非表示</label><button onclick="field('+i+')">'+(id?'保存':'追加')+'</button>'+(id?'<button onclick="removeField('+i+')">削除</button>'+(i?'<button onclick="up('+i+')">↑ 上へ</button>':''):'')+'</article>').join('')}
 function eventForm(){
- app.innerHTML='<article><h2>イベントを追加</h2>'+input('eventName','イベント名')+input('date','開催日','','date')+'<button class="new" onclick="addEvent()">イベントを保存</button> <button onclick="list()">戻る</button><p>参加者は保存後、名簿の「参加記録」でチェックできます。</p></article>'
+ app.innerHTML='<article><h2>イベントを追加</h2>'+input('eventName','イベント名')+input('date','開催日','','date')+'<select id="kind"><option>イベント</option><option>練習</option></select>'+'<button class="new" onclick="addEvent()">イベントを保存</button> <button onclick="eventsPage()">戻る</button><p>参加者は保存後、イベント一覧の「参加者」でチェックできます。</p></article>'
 }
 function addEvent(){
  const name=$('eventName').value.trim(),date=$('date').value
  if(!name||!date)return alert('イベント名と開催日を入力してください')
- save({op:'event',name,date},()=>{q=ev=st='';list();app.insertAdjacentHTML('afterbegin','<article>イベントを保存しました。各カードの「参加記録」で参加者を選べます。</article>')})
+ save({op:'event',name,date,kind:$('kind').value},()=>{term='';eventsPage()})
 }
 function stage(i){save({op:'status',id:D.status[i]?.[0]||'',name:$('s'+i).value},settings)}
 function field(i){save({op:'field',id:D.fields[i]?.[0]||'',name:$('n'+i).value,kind:$('t'+i).value,options:$('o'+i).value,hidden:$('h'+i).checked},settings)}
 function removeField(i){const id=D.fields[i][0];if(confirm('全員分のこの項目のデータが消えます。削除しますか？'))save({op:'delete',id,confirm:id},settings)}
 function up(i){save({op:'up',id:D.fields[i][0]},settings)}
-load()
+const labels=['入会','イベント参加','練習参加']
+let term='',opened='',view=home
+function page(title,fn){
+ view=fn
+ $('title').textContent=title
+ document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b.textContent===title))
+}
+function kind(id){return D.kinds.find(r=>r[0]===id)?.[1]||'イベント'}
+function schedule(){
+ return D.events.map(([id,name,date],i)=>({id,name,date,i,type:kind(id)})).sort((a,b)=>a.date.localeCompare(b.date))
+}
+function metrics(){
+ const joinedPeople=D.people.filter(p=>p[4]==='s5').length
+ const valid=new Set(D.people.map(p=>p[0]))
+ const total=[joinedPeople,0,0]
+ for(const e of schedule()){
+  const ids=new Set(D.att.filter(r=>r[1]===e.id&&valid.has(r[0])).map(r=>r[0]))
+  total[e.type==='練習'?2:1]+=ids.size
+ }
+ return total
+}
+function home(){
+ page('ホーム',home)
+ const goals=D.goals.find(r=>r[0]==='target')?.slice(1,4)||['0','0','0']
+ const total=metrics(),next=schedule().filter(e=>e.date>=D.today)
+ app.innerHTML=`
+ <div class="actions"><button onclick="list()">新入生管理 →</button><button class="new" onclick="eventsPage()">イベント管理 →</button></div>
+ <article><h2>今後の日程</h2>
+ ${next.map(e=>`<button class="row" onclick="openEvent(${e.i})"><b>${h(e.date.slice(5).replace('-','/'))}</b> ${h(e.name)} <em>${e.type}</em></button>`).join('')||'今後の予定はありません'}</article>
+ <article><h2>目標達成状況</h2>
+ ${labels.map((l,i)=>`<div class="metric">${l}<b>${total[i]} / ${+goals[i]||'—'} 人　${+goals[i]?Math.round(100*total[i]/goals[i])+'%':'未設定'}</b></div><progress value="${total[i]}" max="${+goals[i]||Math.max(1,total[i])}"></progress>`).join('')}
+ <small>入会は現在の入会済み人数、参加は全期間の延べ人数</small>
+ <details><summary>目標を変更</summary>${labels.map((l,i)=>input('g'+i,l+'（0で未設定）',goals[i],'number')).join('')}
+ <button onclick="save({op:'goals',values:labels.map((_,i)=>$('g'+i).value)},home)">目標を保存</button></details></article>
+ <article><h2>問い合わせ · ${D.issues.filter(r=>r[3]!=='完了').length} 件未完了</h2>
+ <details><summary>＋ 問い合わせを記録</summary>${input('who','名前')}<textarea id="issue" placeholder="問い合わせ内容"></textarea><button onclick="save({op:'issue',name:$('who').value,body:$('issue').value},home)">記録する</button></details>
+ ${D.issues.map(([id,name,body,state,date],i)=>`<section><b>${h(name)}</b>　${h(date)}<p>${h(body)}</p><select aria-label="対応状況" onchange="save({op:'resolve',id:D.issues[${i}][0],state:this.value},home)">${options(['未対応','対応中','完了'].map(x=>[x,x]),state)}</select></section>`).reverse().join('')||'記録はありません'}</article>
+ <article><h2>役員掲示板</h2><textarea id="post" placeholder="役員への連絡・メモ"></textarea><button class="new" onclick="save({op:'post',body:$('post').value},home)">投稿する</button>
+ ${D.posts.slice().reverse().map(([,body,user,time])=>`<section><small>${h(user)} · ${h(new Date(time).toLocaleString('ja-JP',{timeZone:'Asia/Tokyo'}))}</small><p>${h(body)}</p></section>`).join('')}</article>`
+}
+function openEvent(i){term='';opened=D.events[i][0];eventsPage()}
+function eventsPage(){
+ page('イベント管理',eventsPage)
+ app.innerHTML=`<input placeholder="イベント名・日付で検索" value="${h(term)}" oninput="term=this.value;renderEvents()"><button class="new" onclick="eventForm()">＋ イベントを追加</button><div id="events"></div>`
+ renderEvents()
+}
+function renderEvents(){
+ $('events').innerHTML=schedule().filter(e=>[e.name,e.date,e.date.replaceAll('-','/'),e.date.replace(/-0?/g,'/')].some(x=>x.toLowerCase().includes(term.trim().toLowerCase()))).map(e=>
+ `<article><small>${h(e.date)}</small><strong>${h(e.name)}</strong>
+ <select aria-label="活動種別" onchange="save({op:'kind',id:D.events[${e.i}][0],kind:this.value},eventsPage)">${options([['イベント','イベント'],['練習','練習']],e.type)}</select>
+ <details ${e.id===opened?'open':''}><summary>参加者 · ${D.people.filter(p=>joined(p[0],e.id)).length} 人</summary>
+ ${D.people.map(([id,name,fac,line],j)=>`<label><input type="checkbox" ${joined(id,e.id)?'checked':''} onchange="mark(this,${e.i},${j})">${h(name)}　${h(fac)} / ${h(line)}</label>`).join('')||'新入生を登録してください'}</details></article>`).join('')||'該当する予定はありません'
+}
+function mark(el,i,j){
+ opened=D.events[i][0]
+ const on=el.checked
+ el.checked=!on
+ save({op:'attendance',id:D.people[j][0],event:opened,on},eventsPage)
+}
+load(home)
 </script></html>
+
