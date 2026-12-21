@@ -5,7 +5,7 @@ let user='staff@example.invalid',seq=0
 const fake={getEmail:()=>user}
 const c={Session:{getActiveUser:()=>fake,getEffectiveUser:()=>fake},Utilities:{formatDate:()=>'2026-12-21',getUuid:()=>String(++seq)},LockService:{getScriptLock:()=>({waitLock(){},releaseLock(){}})},SpreadsheetApp:{flush(){}}}
 vm.runInNewContext(fs.readFileSync('Code.gs','utf8'),c)
-const data=[[],[],[],[],[[user]],[['s0','未連絡']],[],[],[],[],[]]
+const data=[[],[],[],[],[[user,'','','管理者']],[['s0','未連絡']],[],[],[],[],[],[],[],[]]
 c.rows_=i=>data[i]
 c.sheet_=i=>({getLastRow:()=>data[i].length+1,getMaxColumns:()=>26,deleteRow:k=>data[i].splice(k-2,1),getRange:k=>({setValue(){},setNumberFormat(){return this},setValues:([row])=>data[i][k-2]=row})})
 user='';assert.throws(()=>c.api(null));user='other@example.invalid';assert.throws(()=>c.api({op:'event'}));user=data[4][0][0]
@@ -46,3 +46,29 @@ assert.equal(data[0][0][9],'初参加\n連絡済み')
 assert.throws(()=>c.valid_('a\nb','自由記述'))
 assert(src.includes('複数行テキスト'))
 console.log('Fields PASS')
+const root=user,other='member@example.invalid'
+assert.throws(()=>c.api({op:'member',email:root,role:'削除'}))
+c.api({op:'member',email:other,role:'利用者'})
+c.api({op:'theme',main:'#112233',accent:'#ffaabb'})
+assert.throws(()=>c.api({op:'theme',main:'bad',accent:'#ffaabb'}))
+user=other
+for(const op of ['goals','field','delete','up','status','theme','member'])assert.throws(()=>c.api({op,email:other,role:'管理者'}),/管理者専用/)
+c.api({op:'profile',name:'担当A'})
+c.api({op:'post',body:'本人の投稿'})
+c.api({op:'issue',name:'B',body:'本人が対応中'})
+c.api({op:'resolve',id:data[8].at(-1)[0],state:'対応中'})
+c.api({...p,id:row[0],original:data[0][0],extra,owner:user,previousOwner:''})
+const ui={document:{getElementById:()=>({}),querySelectorAll:()=>[]},snapshot:c.api(null)}
+assert.equal(ui.snapshot.theme[0],'#112233')
+const render=vm.runInNewContext(src.replace(/load\(home\)\s*$/,'')+'\n(v,fn)=>{D=v;({home,mine,edit})[fn]();return app.innerHTML}',ui)
+assert.match(render(ui.snapshot,'edit'),/担当者/)
+assert.doesNotMatch(render(ui.snapshot,'home'),/目標を変更/)
+const mine=render(ui.snapshot,'mine')
+for(const part of ['担当A','本人の投稿','本人が対応中',row[1]])assert(mine.includes(part))
+assert(!mine.includes('許可リスト'))
+user=root
+assert.doesNotMatch(render(c.api(null),'mine'),/本人の投稿|本人が対応中/)
+assert.match(render(c.api(null),'mine'),/許可リスト/)
+c.api({op:'member',email:other,role:'削除'})
+user=other;assert.throws(()=>c.api(null),/アクセス不可/)
+console.log('Roles, theme and My Page PASS')
