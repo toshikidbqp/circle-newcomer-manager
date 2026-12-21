@@ -11,6 +11,7 @@ function setup_(){
   if(i===4){s.appendRow([me]);const p=s.protect();p.addEditor(me);p.removeEditors(p.getEditors());if(p.canDomainEdit())p.setDomainEdit(false)}
   if(i===5)'未連絡 連絡済み 体験参加予定 体験参加済み 入会検討中 入会済み 見送り'.split(' ').forEach((v,k)=>s.appendRow(['s'+k,v]))
  });
+ seedFields_(db);
  ScriptApp.newTrigger('direct_').forSpreadsheet(db).onEdit().create()
 }
 // 管理者が既存のブックで一度実行。既存行を上書きしない。
@@ -25,6 +26,7 @@ function migrate_(){
    if(db.getSheetByName(tables[i]))continue;
    const sh=db.insertSheet(tables[i]);sh.appendRow(columns[i].split(',').concat(audit));sh.setFrozenRows(1)
   }
+  seedFields_(db);
   SpreadsheetApp.flush()
  }finally{lock.releaseLock()}
 }
@@ -49,6 +51,7 @@ function clean_(v){
 function check_(ok){if(!ok)throw Error('入力または更新競合を確認し、再読込してください')}
 function valid_(v,t,o){
  if(!v)return;
+ if(t!=='複数行テキスト'&&/[\r\n]/.test(v))throw Error('先に改行を取り除いてください');
  if(t==='数字')check_(Number.isFinite(Number(v)));
  if(t==='日付')check_(/^\d{4}-\d\d-\d\d$/.test(v)&&new Date(v).toISOString().slice(0,10)===v);
  if(t==='選択肢')check_(o.split(',').includes(v));
@@ -73,6 +76,7 @@ function api(a){
  const k=find(people,a.id),r=people[k];
  check_(label&&find(status,a.status)>=0&&(!a.id||(r&&JSON.stringify(r)===JSON.stringify(a.original))));
  const vals=fields.map((f,j)=>{
+ if(f[4]!=='非表示'&&!Object.prototype.hasOwnProperty.call(a.extra,f[0]))throw Error('項目が更新されました。再読込してください');
  const v=clean_(f[4]==='非表示'?r?.[7+j]:a.extra[f[0]]);
  valid_(v,f[2],f[3]);return v
  });
@@ -104,7 +108,7 @@ function api(a){
  if(a.op==='delete'){check_(k>=0&&a.confirm===a.id);s.deleteColumn(8+k);d.deleteRow(k+2);break}
  if(a.op==='up'){check_(k>0);s.moveColumns(s.getRange(1,8+k),7+k);d.moveRows(d.getRange(k+2,1),k+1);break}
  const opts=clean_(a.options),t=a.kind;
- check_(label&&['自由記述','選択肢','チェック','日付','数字'].includes(t)&&!fields.some((r,j)=>j!==k&&r[1]===label));
+ check_(label&&['自由記述','複数行テキスト','選択肢','チェック','日付','数字'].includes(t)&&!fields.some((r,j)=>j!==k&&r[1]===label));
  if(t==='選択肢')check_(opts&&opts.split(',').every(x=>clean_(x)===x&&x));
  if(k>=0)people.forEach(r=>valid_(r[7+k],t,opts));
  const c=8+(k<0?fields.length:k);
@@ -116,3 +120,21 @@ function api(a){
  }finally{lock.releaseLock()}
 }
 
+function seedFields_(db){
+ const people=db.getSheetByName(tables[0]),defs=db.getSheetByName(tables[3]);
+ const props=PropertiesService.getScriptProperties(),key='rosterDefaults.v1.'+db.getId();
+ if(props.getProperty(key))return;
+ const rows=defs.getDataRange().getDisplayValues().slice(1);
+ if(people.getLastColumn()!==7+rows.length||rows.some(r=>!r[0]||!r[1]))
+  throw Error('新入生シートの列数と項目定義を確認してください');
+ const add=[['テニス歴','自由記述'],['備考欄','複数行テキスト']].filter(([name])=>!rows.some(r=>r[1].trim()===name));
+ const end=7+rows.length+add.length;
+ if(end>people.getMaxColumns())people.insertColumnsAfter(people.getMaxColumns(),end-people.getMaxColumns());
+ if(add.length){
+  const stamp=[Session.getActiveUser().getEmail(),new Date().toISOString()];
+  people.getRange(1,8+rows.length,1,add.length).setValues([add.map(r=>r[0])]);
+  defs.getRange(rows.length+2,1,add.length,7).setValues(add.map(([name,type])=>[Utilities.getUuid(),name,type,'','表示',...stamp]));
+ }
+ SpreadsheetApp.flush();
+ props.setProperty(key,'1')
+}
