@@ -31,3 +31,18 @@ assert.equal(data[7][0][1],'30')
 assert.equal(data[10][0][1],'練習')
 assert.throws(()=>c.api({op:'goals',values:['-1','0','1']}))
 console.log('Dashboard PASS')
+const headers=['id','name','fac','line','state','by','at','学年']
+const meta=[['header'],['old','学年','数字']]
+const props=new Map()
+c.PropertiesService={getScriptProperties:()=>({getProperty:k=>props.get(k),setProperty:(k,v)=>props.set(k,v)})}
+const db={getId:()=> 'mock',getSheetByName:n=>n==='新入生'?{getLastColumn:()=>headers.length,getMaxColumns:()=>26,getRange:(r,col)=>({setValues:([v])=>headers.splice(col-1,0,...v)})}:{getDataRange:()=>({getDisplayValues:()=>meta}),getRange:()=>({setValues:v=>meta.push(...v)})}}
+c.seedFields_(db);c.seedFields_(db)
+assert.deepEqual(headers.slice(7),['学年','テニス歴','備考欄'])
+assert.equal(meta.length,4)
+data[3].push(...meta.slice(2))
+const row=data[0][0],extra={[data[3][0][0]]:'2',[meta[2][0]]:'未経験',[meta[3][0]]:'初参加\n連絡済み'}
+c.api({...p,id:row[0],original:row,extra})
+assert.equal(data[0][0][9],'初参加\n連絡済み')
+assert.throws(()=>c.valid_('a\nb','自由記述'))
+assert(src.includes('複数行テキスト'))
+console.log('Fields PASS')
