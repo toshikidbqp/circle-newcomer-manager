@@ -1,0 +1,33 @@
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict')
+const src=fs.readFileSync('Index.html','utf8').split('<script>')[1].split('</script>')[0]
+new vm.Script(src)
+let user='staff@example.invalid',seq=0
+const fake={getEmail:()=>user}
+const c={Session:{getActiveUser:()=>fake,getEffectiveUser:()=>fake},Utilities:{formatDate:()=>'2026-12-21',getUuid:()=>String(++seq)},LockService:{getScriptLock:()=>({waitLock(){},releaseLock(){}})},SpreadsheetApp:{flush(){}}}
+vm.runInNewContext(fs.readFileSync('Code.gs','utf8'),c)
+const data=[[],[],[],[],[[user]],[['s0','未連絡']],[],[],[],[],[]]
+c.rows_=i=>data[i]
+c.sheet_=i=>({getLastRow:()=>data[i].length+1,getMaxColumns:()=>26,deleteRow:k=>data[i].splice(k-2,1),getRange:k=>({setValue(){},setNumberFormat(){return this},setValues:([row])=>data[i][k-2]=row})})
+user='';assert.throws(()=>c.api(null));user='other@example.invalid';assert.throws(()=>c.api({op:'event'}));user=data[4][0][0]
+c.api({op:'field',name:'学年',kind:'数字'})
+const p={op:'person',status:'s0',name:'テスト部員',extra:{1:'2'}}
+assert.throws(()=>c.api({...p,name:'=1+1'}))
+assert.throws(()=>c.api({...p,extra:{1:'abc'}}))
+c.api(p);assert.equal(c.api(null).people[0][7],'2')
+data[0][0][2]='テスト学部';assert.equal(c.api(null).people[0][2],'テスト学部')
+c.api({op:'event',name:'体験会',date:'2027-04-01'})
+const a={op:'attendance',id:data[0][0][0],event:data[1][0][0],on:true}
+c.api(a);c.api(a);assert.equal(data[2].length,1)
+c.api({...a,on:false});assert.equal(data[2].length,0)
+console.log('PASS')
+c.api({op:'kind',id:a.event,kind:'練習'})
+c.api({op:'goals',values:['30','20','10']})
+c.api({op:'issue',name:'テスト',body:'入会希望'})
+c.api({op:'resolve',id:data[8][0][0],state:'対応中'})
+c.api({op:'post',body:'お知らせ'})
+assert.equal(data[8][0][3],'対応中')
+assert.equal(data[9][0][1],'お知らせ')
+assert.equal(data[7][0][1],'30')
+assert.equal(data[10][0][1],'練習')
+assert.throws(()=>c.api({op:'goals',values:['-1','0','1']}))
+console.log('Dashboard PASS')
