@@ -32,6 +32,7 @@ function edit(i=-1){
  app.innerHTML='<article><h2>'+(i<0?'新入生を追加':'登録内容')+'</h2>'+input('nm','名前（必須）',p[1])+input('fac','学部',p[2])+input('line','LINE名',p[3])+'入会ステータス<select id="status">'+options(D.status,p[4])+'</select>'+D.fields.map(([,n,t,o,v],j)=>{
  if(v==='非表示')return '';
  const x=p[7+j]||'',k='x'+j;
+ if(t==='複数行テキスト')return '<label>'+h(n)+'<textarea rows="4" maxlength="1000" id="'+k+'">'+h(x)+'</textarea></label>';
  if(t==='選択肢')return '<label>'+h(n)+'<select id="'+k+'">'+options(['',...o.split(',')].map(z=>[z,z]),x)+'</select></label>';
  if(t==='チェック')return '<label><input type="checkbox" id="'+k+'" '+(x==='1'?'checked':'')+'>'+h(n)+'</label>';
  return input(k,n,x,({'数字':'number','日付':'date'})[t]||'text')
@@ -44,7 +45,7 @@ function person(i,status){
  save({op:'person',id:p[0]||'',original:p,name,line,fac:status?p[2]:$('fac').value,status:status||$('status').value,extra})
 }
 function settings(){
- app.innerHTML='<article><h2>入会ステータス</h2>'+[...D.status,[]].map((r,i)=>input('s'+i,'名称',r[1])+'<button onclick="stage('+i+')">'+(r.length?'変更':'追加')+'</button>').join('')+'</article><h2>カスタム項目</h2>'+[...D.fields,[]].map(([id,n,t,o,v],i)=>'<article>'+input('n'+i,'項目名',n)+'<select id="t'+i+'">'+options(['自由記述','選択肢','チェック','日付','数字'].map(x=>[x,x]),t)+'</select>'+input('o'+i,'選択肢（半角カンマ区切り）',o)+'<label><input type="checkbox" id="h'+i+'" '+(v==='非表示'?'checked':'')+'>非表示</label><button onclick="field('+i+')">'+(id?'保存':'追加')+'</button>'+(id?'<button onclick="removeField('+i+')">削除</button>'+(i?'<button onclick="up('+i+')">↑ 上へ</button>':''):'')+'</article>').join('')}
+ app.innerHTML='<article><h2>入会ステータス</h2>'+[...D.status,[]].map((r,i)=>input('s'+i,'名称',r[1])+'<button onclick="stage('+i+')">'+(r.length?'変更':'追加')+'</button>').join('')+'</article><h2>カスタム項目</h2>'+[...D.fields,[]].map(([id,n,t,o,v],i)=>'<article>'+input('n'+i,'項目名',n)+'<select id="t'+i+'">'+options(['自由記述','複数行テキスト','選択肢','チェック','日付','数字'].map(x=>[x,x]),t)+'</select>'+input('o'+i,'選択肢（半角カンマ区切り）',o)+'<label><input type="checkbox" id="h'+i+'" '+(v==='非表示'?'checked':'')+'>非表示</label><button onclick="field('+i+')">'+(id?'保存':'追加')+'</button>'+(id?'<button onclick="removeField('+i+')">削除</button>'+(i?'<button onclick="up('+i+')">↑ 上へ</button>':''):'')+'</article>').join('')}
 function eventForm(){
  app.innerHTML='<article><h2>イベントを追加</h2>'+input('eventName','イベント名')+input('date','開催日','','date')+'<select id="kind"><option>イベント</option><option>練習</option></select>'+'<button class="new" onclick="addEvent()">イベントを保存</button> <button onclick="eventsPage()">戻る</button><p>参加者は保存後、イベント一覧の「参加者」でチェックできます。</p></article>'
 }
@@ -118,4 +119,3 @@ function mark(el,i,j){
 }
 load(home)
 </script></html>
-
