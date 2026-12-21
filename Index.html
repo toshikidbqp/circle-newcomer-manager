@@ -3,22 +3,25 @@
 *{box-sizing:border-box}body{margin:auto;max-width:660px;background:#eef4fb;color:#122b51;font:16px system-ui}header{background:#102b55;color:white;padding:22px;border-bottom:4px solid #ff912e}main{padding:14px}h2{margin:4px 0 12px}button,input,select{font:inherit;padding:10px;border:1px solid #ccdaeb;border-radius:12px;background:white;color:inherit;min-height:44px;margin:3px 0;max-width:100%}input:not([type=checkbox]),select{width:100%}button{cursor:pointer;font-weight:bold}button:first-child,.active{background:#1457ad;color:white}.new{background:#ff982e;color:#102b55}nav{display:flex;gap:5px;flex-wrap:wrap}article{padding:16px;background:white;border-radius:17px;margin:12px 0;box-shadow:0 4px 16px #102b550b;overflow-wrap:anywhere}small,label{display:block;color:#416186;margin:7px 0}input[type=checkbox]{vertical-align:middle;width:21px;margin-right:9px}strong{font-size:20px}#busy{position:fixed;inset:0;background:#ffffffce;text-align:center;padding-top:32vh;z-index:4}summary{padding:12px 0;font-weight:bold}
 .actions{display:grid;grid-template-columns:1fr 1fr;margin-top:12px}.actions button{padding:12px 3px;font-size:clamp(13px,4vw,16px)}.actions button.new{background:#ff982e;color:#102b55}
 header{padding:16px}header button{color:#143966}nav{display:grid;grid-template-columns:0.8fr 1fr 1.2fr}nav button,nav button:first-child{font-size:clamp(12px,3.45vw,16px);background:#25466e;color:white;border:0;padding:6px 1px}nav button.active{background:white;color:#132f58}h2{font-size:21px}header h2{margin-top:8px}textarea{font:inherit;width:100%;min-height:85px;border-radius:10px;padding:10px;border:1px solid #ccdaeb}progress{width:100%;accent-color:#ef790d;height:12px}.metric,.row{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:12px;font-size:14px}.row{width:100%;background:#f1f6fd;text-align:left;overflow-wrap:anywhere}.row b,em{color:#1255a4;white-space:nowrap;font-style:normal}section{border-top:1px solid #dfebfa;padding-top:12px;margin-top:12px}p{white-space:pre-wrap}summary{cursor:pointer}button{touch-action:manipulation}
+nav{grid-template-columns:1fr 1fr}header{background:var(--main,#102b55);color:var(--ink,white);border-color:var(--accent,#ff912e)}
+button.new,.actions button.new,button.active:not(nav button){background:var(--accent,#ff982e);color:var(--contrast,#102b55)}
+progress,input{accent-color:var(--main)}article{overflow-wrap:anywhere}input[type=color]{height:52px}
 </style>
-<header>CLUB / MEMBERS<button style="float:right" onclick="load(view)">再読込</button><h2 id="title">ホーム</h2><nav><button onclick="home()">ホーム</button><button onclick="list()">新入生管理</button><button onclick="eventsPage()">イベント管理</button></nav></header>
+<header>CLUB / MEMBERS<button style="float:right" onclick="load(view)">再読込</button><h2 id="title">ホーム</h2><nav><button onclick="home()">ホーム</button><button onclick="list()">新入生管理</button><button onclick="eventsPage()">イベント管理</button><button onclick="mine()">マイページ</button></nav></header>
 <main id="app"></main><div id="busy">読み込み中…</div>
 <script>
 const $=id=>document.getElementById(id),app=$('app'),busy=$('busy');
 let D,q='',st='',ev='';
 function h(x=''){return String(x).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#39;')}
 function rpc(a,fn){busy.hidden=false;google.script.run.withFailureHandler(e=>{busy.hidden=true;alert(e.message)}).withSuccessHandler(v=>{busy.hidden=true;fn(v)}).api(a)}
-function load(next=list){rpc(null,v=>{D=v;next()})}
+function load(next=list){rpc(null,v=>{D=v;paint();next()})}
 function save(a,next=list){rpc(a,()=>load(next))}
 function options(rows,v){return rows.map(([id,n])=>'<option value="'+h(id)+'" '+(id===v?'selected':'')+'>'+h(n)+'</option>').join('')}
 function count(id){return D.att.filter(r=>r[0]===id).length}
 function joined(id,e){return D.att.some(r=>r[0]===id&&r[1]===e)}
 function list(){
  page('新入生管理',list)
- app.innerHTML='<input placeholder="名前・LINE名で検索" value="'+h(q)+'" oninput="q=this.value;cards()"><select onchange="ev=this.value;cards()"><option value="">すべてのイベント</option>'+options(D.events.map(([id,n,d])=>[id,d+' '+n+'（'+D.att.filter(r=>r[1]===id).length+'人）']),ev)+'</select><div class="chips">'+[['','全員'],...D.status].map(([id,n],i)=>'<button class="'+(id===st?'active':'')+'" onclick="st='+(i?'D.status['+(i-1)+'][0]':"''")+';list()">'+h(n)+' '+D.people.filter(p=>!id||p[4]===id).length+'</button>').join('')+'</div><div class="actions"><button class="new" onclick="edit()">新入生を追加</button><button onclick="settings()">項目設定</button></div><div id="cards"></div>';cards()}
+ app.innerHTML='<input placeholder="名前・LINE名で検索" value="'+h(q)+'" oninput="q=this.value;cards()"><select onchange="ev=this.value;cards()"><option value="">すべてのイベント</option>'+options(D.events.map(([id,n,d])=>[id,d+' '+n+'（'+D.att.filter(r=>r[1]===id).length+'人）']),ev)+'</select><div class="chips">'+[['','全員'],...D.status].map(([id,n],i)=>'<button class="'+(id===st?'active':'')+'" onclick="st='+(i?'D.status['+(i-1)+'][0]':"''")+';list()">'+h(n)+' '+D.people.filter(p=>!id||p[4]===id).length+'</button>').join('')+'</div><div class="actions"><button class="new" onclick="edit()">新入生を追加</button>'+(D.admin?'<button onclick="settings()">項目設定</button>':'')+'</div><div id="cards"></div>';cards()}
 function cards(){
  $('cards').innerHTML=D.people.map((p,i)=>{
  if(st&&p[4]!==st||ev&&!joined(p[0],ev)||![p[1],p[3]].some(x=>x.toLowerCase().includes(q.trim().toLowerCase())))return '';
@@ -29,7 +32,7 @@ function toggleEvent(i,j,on){rpc({op:'attendance',id:D.people[i][0],event:D.even
 function input(id,n,v='',t='text'){return '<label>'+h(n)+'<input id="'+id+'" type="'+t+'" value="'+h(v)+'"></label>'}
 function edit(i=-1){
  const p=D.people[i]||[];
- app.innerHTML='<article><h2>'+(i<0?'新入生を追加':'登録内容')+'</h2>'+input('nm','名前（必須）',p[1])+input('fac','学部',p[2])+input('line','LINE名',p[3])+'入会ステータス<select id="status">'+options(D.status,p[4])+'</select>'+D.fields.map(([,n,t,o,v],j)=>{
+ app.innerHTML='<article><h2>'+(i<0?'新入生を追加':'登録内容')+'</h2>'+input('nm','名前（必須）',p[1])+input('fac','学部',p[2])+input('line','LINE名',p[3])+'入会ステータス<select id="status">'+options(D.status,p[4])+'</select>担当者<select id="owner">'+options([['','未設定'],...D.members],ownerOf(p[0]))+'</select>'+D.fields.map(([,n,t,o,v],j)=>{
  if(v==='非表示')return '';
  const x=p[7+j]||'',k='x'+j;
  if(t==='複数行テキスト')return '<label>'+h(n)+'<textarea rows="4" maxlength="1000" id="'+k+'">'+h(x)+'</textarea></label>';
@@ -42,9 +45,9 @@ function person(i,status){
  if(!name)return alert('名前を入力してください');
  if(!status&&D.people.some((r,k)=>i!==k&&(r[1]===name||line&&r[3]===line))&&!confirm('同じ名前またはLINE名があります。保存しますか？'))return;
  const extra={};D.fields.forEach(([id,,t],j)=>{const el=$('x'+j);extra[id]=status?(p[7+j]||''):el?.type==='checkbox'?Number(el.checked):el?.value??''});
- save({op:'person',id:p[0]||'',original:p,name,line,fac:status?p[2]:$('fac').value,status:status||$('status').value,extra})
+ save({op:'person',owner:status?undefined:$('owner').value,previousOwner:ownerOf(p[0]),id:p[0]||'',original:p,name,line,fac:status?p[2]:$('fac').value,status:status||$('status').value,extra})
 }
-function settings(){
+function settings(){if(!D.admin)return home();
  app.innerHTML='<article><h2>入会ステータス</h2>'+[...D.status,[]].map((r,i)=>input('s'+i,'名称',r[1])+'<button onclick="stage('+i+')">'+(r.length?'変更':'追加')+'</button>').join('')+'</article><h2>カスタム項目</h2>'+[...D.fields,[]].map(([id,n,t,o,v],i)=>'<article>'+input('n'+i,'項目名',n)+'<select id="t'+i+'">'+options(['自由記述','複数行テキスト','選択肢','チェック','日付','数字'].map(x=>[x,x]),t)+'</select>'+input('o'+i,'選択肢（半角カンマ区切り）',o)+'<label><input type="checkbox" id="h'+i+'" '+(v==='非表示'?'checked':'')+'>非表示</label><button onclick="field('+i+')">'+(id?'保存':'追加')+'</button>'+(id?'<button onclick="removeField('+i+')">削除</button>'+(i?'<button onclick="up('+i+')">↑ 上へ</button>':''):'')+'</article>').join('')}
 function eventForm(){
  app.innerHTML='<article><h2>イベントを追加</h2>'+input('eventName','イベント名')+input('date','開催日','','date')+'<select id="kind"><option>イベント</option><option>練習</option></select>'+'<button class="new" onclick="addEvent()">イベントを保存</button> <button onclick="eventsPage()">戻る</button><p>参加者は保存後、イベント一覧の「参加者」でチェックできます。</p></article>'
@@ -90,8 +93,8 @@ function home(){
  <article><h2>目標達成状況</h2>
  ${labels.map((l,i)=>`<div class="metric">${l}<b>${total[i]} / ${+goals[i]||'—'} 人　${+goals[i]?Math.round(100*total[i]/goals[i])+'%':'未設定'}</b></div><progress value="${total[i]}" max="${+goals[i]||Math.max(1,total[i])}"></progress>`).join('')}
  <small>入会は現在の入会済み人数、参加は全期間の延べ人数</small>
- <details><summary>目標を変更</summary>${labels.map((l,i)=>input('g'+i,l+'（0で未設定）',goals[i],'number')).join('')}
- <button onclick="save({op:'goals',values:labels.map((_,i)=>$('g'+i).value)},home)">目標を保存</button></details></article>
+ ${D.admin?`<details><summary>目標を変更</summary>${labels.map((l,i)=>input('g'+i,l+'（0で未設定）',goals[i],'number')).join('')}
+ <button onclick="save({op:'goals',values:labels.map((_,i)=>$('g'+i).value)},home)">目標を保存</button></details>`:''}</article>
  <article><h2>問い合わせ · ${D.issues.filter(r=>r[3]!=='完了').length} 件未完了</h2>
  <details><summary>＋ 問い合わせを記録</summary>${input('who','名前')}<textarea id="issue" placeholder="問い合わせ内容"></textarea><button onclick="save({op:'issue',name:$('who').value,body:$('issue').value},home)">記録する</button></details>
  ${D.issues.map(([id,name,body,state,date],i)=>`<section><b>${h(name)}</b>　${h(date)}<p>${h(body)}</p><select aria-label="対応状況" onchange="save({op:'resolve',id:D.issues[${i}][0],state:this.value},home)">${options(['未対応','対応中','完了'].map(x=>[x,x]),state)}</select></section>`).reverse().join('')||'記録はありません'}</article>
@@ -116,6 +119,40 @@ function mark(el,i,j){
  const on=el.checked
  el.checked=!on
  save({op:'attendance',id:D.people[j][0],event:opened,on},eventsPage)
+}
+function ownerOf(id){return D.owners.find(r=>r[0]===id)?.[1]||''}
+function paint(){
+ const style=document.documentElement.style
+ const [main,accent]=D.theme||['#102b55','#ff982e']
+ for(const [key,color,ink] of [['main',main,'ink'],['accent',accent,'contrast']]){
+  if(!/^#[0-9a-f]{6}$/i.test(color))continue
+  const [r,g,b]=color.slice(1).match(/../g).map(v=>parseInt(v,16))
+  style.setProperty('--'+key,color)
+  style.setProperty('--'+ink,r*.299+g*.587+b*.114>145?'#111':'white')
+ }
+}
+function member(i,role){
+ const email=i<0?$('address').value.trim():D.members[i][0]
+ if(confirm(email+' の権限設定を更新しますか？'))save({op:'member',email,role},mine)
+ else mine()
+}
+function mine(){
+ page('マイページ',mine)
+ const me=D.members.find(r=>r[0]===D.user)
+ const [main,accent]=D.theme||['#102b55','#ff982e']
+ const block=(title,items)=>'<article><h2>'+title+'</h2>'+(items.join('')||'該当なし')+'</article>'
+ app.innerHTML=`<article><strong>${h(me[1])} · ${D.role}</strong><small>${h(D.user)}</small>
+ ${input('display','表示名',me[1])}<button onclick="save({op:'profile',name:$('display').value},mine)">プロフィール保存</button></article>
+ ${block('担当の新入生',D.people.flatMap((p,i)=>ownerOf(p[0])===D.user?[`<button onclick="edit(${i})">${h(p[1])}</button>`]:[]))}
+ ${block('対応中の問い合わせ',D.issues.filter(r=>r[3]==='対応中'&&r[5]===D.user).map(r=>'<p>'+h(r[1])+' · '+h(r[2])+'</p>'))}
+ ${block('自分の投稿',D.posts.filter(r=>r[2]===D.user).reverse().map(r=>'<p>'+h(r[1])+'</p>'))}`
+ if(!D.admin)return
+ app.innerHTML+=`<article><h2>許可リスト</h2>
+ ${D.members.map(([mail,name,role],i)=>`<section>${h(name)}<small>${h(mail)}</small>${mail===D.user?role:`<select onchange="member(${i},this.value)">${options(['管理者','利用者','削除'].map(x=>[x,x]),role)}</select>`}</section>`).join('')}
+ ${input('address','追加するメール','','email')}<select id="role"><option>利用者</option><option>管理者</option></select><button onclick="member(-1,$('role').value)">追加・更新</button></article>
+ <article><h2>全員のテーマ</h2><select onchange="if(this.value)[$('primary').value,$('accent').value]=this.value.split(',')"><option value="">配色を選ぶ</option><option value="#102b55,#ff982e">ネイビー × オレンジ</option><option value="#125342,#ffdb72">深緑 × 黄</option><option value="#61274d,#ffc6dc">ワイン × ピンク</option></select>
+ ${input('primary','メイン',main,'color')}${input('accent','アクセント',accent,'color')}
+ <button onclick="save({op:'theme',main:$('primary').value,accent:$('accent').value},mine)">全員に適用</button></article>`
 }
 load(home)
 </script></html>
