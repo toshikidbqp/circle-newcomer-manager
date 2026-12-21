@@ -1,5 +1,5 @@
-const tables=['新入生','イベント','参加記録','カスタム項目定義','許可リスト','ステータス','操作履歴','目標','問い合わせ','掲示板','活動種別'];
-const columns=['ID,名前,学部,LINE名,状態ID','ID,イベント名,日付','新入生ID,イベントID','ID,項目名,種類,選択肢,表示','メール','ID,名称','操作,対象ID,関連ID','ID,入会,イベント,練習','ID,名前,内容,状態,受付日','ID,本文','イベントID,種別'];
+const tables=['新入生','イベント','参加記録','カスタム項目定義','許可リスト','ステータス','操作履歴','目標','問い合わせ','掲示板','活動種別','担当','プロフィール','配色'];
+const columns=['ID,名前,学部,LINE名,状態ID','ID,イベント名,日付','新入生ID,イベントID','ID,項目名,種類,選択肢,表示','メール','ID,名称','操作,対象ID,関連ID','ID,入会,イベント,練習','ID,名前,内容,状態,受付日','ID,本文','イベントID,種別','新入生ID,担当者','メール,表示名','ID,メイン,アクセント'];
 const audit=['更新者','更新日時'];
 function db_(){return SpreadsheetApp.openById(PropertiesService.getScriptProperties().getProperty('SHEET_ID'))}
 function sheet_(i){return db_().getSheetByName(tables[i])}
@@ -8,7 +8,7 @@ function setup_(){
  if(!me||tables.some(t=>db.getSheetByName(t)))throw Error('専用の空シートで初回のみ実行');
  tables.forEach((t,i)=>{
   const s=db.insertSheet(t);s.appendRow(columns[i].split(',').concat(audit));s.setFrozenRows(1);
-  if(i===4){s.appendRow([me]);const p=s.protect();p.addEditor(me);p.removeEditors(p.getEditors());if(p.canDomainEdit())p.setDomainEdit(false)}
+  if(i===4){s.getRange(1,4).setValue('役割');s.appendRow([me,'','','管理者']);const p=s.protect();p.addEditor(me);p.removeEditors(p.getEditors());if(p.canDomainEdit())p.setDomainEdit(false)}
   if(i===5)'未連絡 連絡済み 体験参加予定 体験参加済み 入会検討中 入会済み 見送り'.split(' ').forEach((v,k)=>s.appendRow(['s'+k,v]))
  });
  seedFields_(db);
@@ -25,6 +25,13 @@ function migrate_(){
   for(let i=7;i<tables.length;i++){
    if(db.getSheetByName(tables[i]))continue;
    const sh=db.insertSheet(tables[i]);sh.appendRow(columns[i].split(',').concat(audit));sh.setFrozenRows(1)
+  }
+  const allow=sheet_(4),head=allow.getRange(1,4).getDisplayValue();
+  check_(!head||head==='役割');
+  if(!head){
+   const old=rows_(4);check_(old.some(r=>r[0])&&old.every(r=>!r[3]||r[3]==='管理者'));
+   allow.getRange(2,4,old.length,1).setValues(old.map(r=>[r[0]?'管理者':'']));
+   allow.getRange(1,4).setValue('役割')
   }
   seedFields_(db);
   SpreadsheetApp.flush()
@@ -58,11 +65,17 @@ function valid_(v,t,o){
  if(t==='チェック')check_(['1','0'].includes(v))
 }
 function api(a){
- const user=auth_(),lock=LockService.getScriptLock();lock.waitLock(15000);
+ const lock=LockService.getScriptLock();lock.waitLock(15000);
  try{
+ const user=auth_(),allow=rows_(4),email=r=>r[0].trim().toLowerCase();
+ const role=allow.find(r=>email(r)===user)[3],admin=role==='管理者';
+ check_(admin||role==='利用者');
+ if(a&&!admin&&!['person','attendance','issue','resolve','post','profile','event','kind'].includes(a.op))throw Error('管理者専用');
+ const [owners,profiles,colors]=[11,12,13].map(rows_);
+ const members=allow.filter(r=>email(r)&&['管理者','利用者'].includes(r[3])).map(r=>[email(r),profiles.find(x=>x[0]===email(r))?.[1]||email(r),r[3]]);
  const [people,events,att,fields,status]=[0,1,2,3,5].map(rows_);
  const [goals,issues,posts,kinds]=[7,8,9,10].map(rows_);
- const snapshot={people,events,att,fields,status,goals,issues,posts,kinds,today:Utilities.formatDate(new Date(),'Asia/Tokyo','yyyy-MM-dd')};
+ const snapshot={user,role,admin,members,owners,theme:colors.find(r=>r[0]==="club")?.slice(1,3)||null,people,events,att,fields,status,goals,issues,posts,kinds,today:Utilities.formatDate(new Date(),'Asia/Tokyo','yyyy-MM-dd')};
  if(!a)return snapshot;
  const stamp=[user,new Date().toISOString()],id=Utilities.getUuid();
  const find=(list,k)=>list.findIndex(r=>r[0]===k);
@@ -72,16 +85,27 @@ function api(a){
  }
  const label=clean_(a.name);
  switch(a.op){
+ case 'profile':check_(label&&label.length<=40);put(12,find(profiles,user),[user,label]);break;
+ case 'theme':check_([a.main,a.accent].every(x=>typeof x==='string'&&/^#[a-f0-9]{6}$/i.test(x)));put(13,find(colors,'club'),['club',a.main,a.accent]);break;
+ case 'member':{
+  const addr=clean_(a.email).toLowerCase(),k=allow.findIndex(r=>email(r)===addr);
+  check_(/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(addr)&&['管理者','利用者','削除'].includes(a.role));
+  check_(addr!==user&&allow.filter(r=>email(r)===addr).length<=1);
+  if(a.role==='削除'){check_(k>=0);sheet_(4).deleteRow(k+2)}
+  else sheet_(4).getRange(k<0?sheet_(4).getLastRow()+1:k+2,1,1,4).setNumberFormat('@').setValues([[addr,...stamp,a.role]]);
+  break}
  case 'person':{
  const k=find(people,a.id),r=people[k];
  check_(label&&find(status,a.status)>=0&&(!a.id||(r&&JSON.stringify(r)===JSON.stringify(a.original))));
+ const ownerIndex=find(owners,a.id);
+ if(a.owner!==undefined)check_((!a.id||(owners[ownerIndex]?.[1]||'')===a.previousOwner)&&(a.owner===''||find(members,a.owner)>=0));
  const vals=fields.map((f,j)=>{
  if(f[4]!=='非表示'&&!Object.prototype.hasOwnProperty.call(a.extra,f[0]))throw Error('項目が更新されました。再読込してください');
  const v=clean_(f[4]==='非表示'?r?.[7+j]:a.extra[f[0]]);
  valid_(v,f[2],f[3]);return v
  });
  const data=[a.id||id,label,clean_(a.fac),clean_(a.line),a.status,...stamp,...vals];
- const s=sheet_(0);s.getRange(k<0?s.getLastRow()+1:k+2,1,1,data.length).setNumberFormat('@').setValues([data]);break}
+ const s=sheet_(0);s.getRange(k<0?s.getLastRow()+1:k+2,1,1,data.length).setNumberFormat('@').setValues([data]);if(a.owner!==undefined)put(11,ownerIndex,[data[0],a.owner]);break}
  case 'attendance':{
  check_(find(people,a.id)>=0&&find(events,a.event)>=0);
  const k=att.findIndex(r=>r[0]===a.id&&r[1]===a.event);
